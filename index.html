@@ -127,6 +127,14 @@
         </div>
       </div>
       <button class="sec" id="exportCsv">تصدير اللائحة (CSV)</button>
+      <details style="margin-top:12px">
+        <summary><b>استرجاع زبائن حذفتهم</b></summary>
+        <p class="note">الصق هنا روابط التراخيص التي أرسلتها لهم (من محادثات واتساب)، رابطا أو أكثر، ثم اضغط «استرجاع». يعود كل زبون إلى اللائحة بحالته الحقيقية، ويُلغى تعطيله.</p>
+        <textarea id="recLinks" dir="ltr" rows="4" style="width:100%;box-sizing:border-box" placeholder="https://mutabaa-tarbawiya.com/#/license?key=..."></textarea>
+        <button id="recAdd">استرجاع من الروابط</button>
+        <p class="note">أو من ملف نسخة احتياطية قديمة (mutabaa-seller-key): تُؤخذ منه لائحة الزبائن فقط، ويبقى مفتاحك الحالي كما هو.</p>
+        <input id="recFile" type="file" accept=".json,application/json" />
+      </details>
     </section>
 
     <section>
@@ -371,6 +379,43 @@
       $('log').appendChild(el);
     }
   }
+  /** استرجاع زبائن: من روابط التراخيص أو من نسخة احتياطية قديمة (اللائحة فقط) */
+  function mergeLog(items) {
+    const cur = JSON.parse(localStorage.getItem(LOG) || '[]'), have = new Set(cur.map((x) => x.k));
+    const add = items.filter((x) => x && x.k && !have.has(x.k) && have.add(x.k));
+    localStorage.setItem(LOG, JSON.stringify([...cur, ...add].sort((a, b) => String(b.i).localeCompare(String(a.i)))));
+    return add;
+  }
+  $('recAdd').onclick = async () => {
+    const keys = [...$('recLinks').value.matchAll(/key=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)/g)];
+    if (!keys.length) return alert('لم أجد أي رابط ترخيص في النص الملصق');
+    const pubKey = await crypto.subtle.importKey('jwk', { ...vault.pub, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const items = [];
+    for (const [, body, sig] of keys) {
+      try {
+        const payload = JSON.parse(dec.decode(unb64u(body)));
+        const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pubKey, unb64u(sig), enc.encode(body));
+        items.push({ ...payload, pk: ok ? vault.pub.x.slice(0, 8) : 'old' });
+      } catch { /* رابط تالف */ }
+    }
+    const add = mergeLog(items);
+    const ks = new Set(items.map((x) => x.k));
+    const wasRev = revoked().some((k) => ks.has(k));
+    if (wasRev) localStorage.setItem(REV, JSON.stringify(revoked().filter((k) => !ks.has(k))));
+    $('recLinks').value = ''; renderLog(); void checkRevPending();
+    const oldN = items.filter((x) => x.pk === 'old').length;
+    alert(`استُرجع ${add.length} من ${items.length}.` + (oldN ? `\n${oldN} منها صدر بالمفتاح القديم: اضغط «تجديد» لتصدر لهم تراخيص جديدة.` : '') + (wasRev ? '\nأُلغي تعطيل المسترجَعين، فانشر لائحة الإلغاءات ليصل ذلك إلى الموقع.' : ''));
+  };
+  $('recFile').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const v = JSON.parse(await f.text()); if (!Array.isArray(v.log)) throw 0;
+      const fp = v.pub?.x ? v.pub.x.slice(0, 8) : 'old';
+      const add = mergeLog(v.log.map((x) => ({ ...x, pk: x.pk || fp })));
+      renderLog(); alert(`أُضيف ${add.length} زبونا من النسخة. مفتاحك الحالي لم يتغير.`);
+    } catch { alert('ملف غير صالح'); }
+    e.target.value = '';
+  };
   $('exportCsv').onclick = () => {
     const log = JSON.parse(localStorage.getItem(LOG) || '[]');
     const csv = '﻿' + ['الاسم,الجهاز,حتى,تاريخ الإصدار,المعرف', ...log.map((p) => [p.n, p.d, p.e || 'دائم', p.i, p.k].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(','))].join('\n');
