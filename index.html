@@ -111,6 +111,11 @@
 
     <section>
       <h2>المرخَّص لهم <span id="custCount" class="note"></span></h2>
+      <div id="revPending" class="warn hidden" style="margin-bottom:10px">
+        <b>⚠️ تعطيلات لم تصل إلى موقع التطبيق بعد (<span id="revPendingN"></span>)</b><br />
+        هذه التراخيص ما زالت تعمل عند أصحابها حتى تُنشر لائحة الإلغاءات.
+        <div class="row" style="margin-top:8px"><button id="revPublish">نشر لائحة الإلغاءات الآن</button></div>
+      </div>
       <input id="custSearch" placeholder="بحث بالاسم أو الرمز" />
       <div id="log"></div>
       <div id="revPanel" class="hidden" style="margin-top:12px">
@@ -180,7 +185,7 @@
   async function openApp(jwk) {
     priv = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     $('pub').textContent = pubText();
-    renderLog(); show('app');
+    renderLog(); show('app'); void checkRevPending();
   }
 
   $('gen').onclick = async () => {
@@ -273,6 +278,19 @@
     $('ghState').textContent = on ? '✓ مربوط: أزرار التعطيل وإلغاء التعطيل والحذف تحدّث لائحة الإلغاءات في موقع التطبيق تلقائيا.' : 'غير مربوط: بعد التعطيل تحتاج نسخ اللائحة ولصقها في GitHub يدويا.';
     $('ghForm').classList.toggle('hidden', on); $('ghRemove').classList.toggle('hidden', !on);
   }
+  /** مقارنة لائحة الإلغاءات المحلية بالمنشورة في موقع التطبيق */
+  const REV_RAW = 'https://raw.githubusercontent.com/mutabaa-tarbawiya/mutabaa-tarbawiya.github.io/main/revoked.json';
+  async function checkRevPending() {
+    try {
+      const r = await fetch(REV_RAW + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const site = new Set(((await r.json()).revoked) || []);
+      const miss = revoked().filter((k) => !site.has(k));
+      $('revPendingN').textContent = miss.length;
+      $('revPending').classList.toggle('hidden', miss.length === 0);
+    } catch { /* دون إنترنت */ }
+  }
+  $('revPublish').onclick = () => void publishRevoked();
   $('ghSave').onclick = async () => {
     const t = $('ghTok').value.trim();
     if (!/^(github_pat_|ghp_)/.test(t)) return alert('الصق مفتاح الوصول كاملا كما نسخته من GitHub (يبدأ بـ github_pat_)');
@@ -283,9 +301,9 @@
   $('ghRemove').onclick = () => { if (!confirm('إزالة الربط مع GitHub من هذا الهاتف؟')) return; ghToken = null; delete vault.ghSealed; localStorage.setItem(STORE, JSON.stringify(vault)); renderGh(); };
   /** بعد كل تغيير في التعطيل: نشر تلقائي إن كان GitHub مربوطا، وإلا لوحة النسخ اليدوي */
   async function publishRevoked() {
-    if (!ghToken) return showRevPanel();
-    try { await ghPut(ghToken, revJson()); $('revPanel').classList.add('hidden'); alert('✓ حُدّثت لائحة الإلغاءات في موقع التطبيق. يطبّقها تطبيق الأستاذ عند أول اتصال بالإنترنت.'); }
-    catch (e) { alert('تعذر التحديث التلقائي: ' + e.message + '\nانسخ اللائحة يدويا من الأسفل.'); showRevPanel(); }
+    if (!ghToken) { showRevPanel(); void checkRevPending(); return false; }
+    try { await ghPut(ghToken, revJson()); $('revPanel').classList.add('hidden'); $('revPending').classList.add('hidden'); alert('✓ حُدّثت لائحة الإلغاءات في موقع التطبيق. يطبّقها تطبيق الأستاذ عند أول اتصال بالإنترنت.'); return true; }
+    catch (e) { alert('تعذر التحديث التلقائي: ' + e.message + '\nانسخ اللائحة يدويا من الأسفل.'); showRevPanel(); void checkRevPending(); return false; }
   }
   function showRevPanel() { $('revJson').textContent = revJson(); $('revPanel').classList.remove('hidden'); $('revPanel').scrollIntoView({ behavior: 'smooth' }); }
   $('copyRev').onclick = () => copy(revJson(), 'نُسخت لائحة الإلغاءات. افتح الملف في GitHub والصقها مكان ما فيه.');
@@ -340,8 +358,13 @@
         if (!confirm(`حذف ${p.n}؟\n\nيُعطَّل ترخيصه (يُقفل تطبيقه عند أول اتصال بالإنترنت، وتبقى بياناته محفوظة) ويُحذف من اللائحة.`)) return;
         const all = new Set(c.all.map((x) => x.k));
         const r = new Set(revoked()); for (const k of all) r.add(k); localStorage.setItem(REV, JSON.stringify([...r]));
-        localStorage.setItem(LOG, JSON.stringify(JSON.parse(localStorage.getItem(LOG) || '[]').filter((x) => !all.has(x.k))));
-        renderLog(); void publishRevoked();
+        renderLog();
+        // لا يُحذف من اللائحة إلا بعد نشر التعطيل فعلا، وإلا يبقى ظاهرا «ملغى» حتى يُنشر
+        void publishRevoked().then((ok) => {
+          if (!ok) return alert(`عُطّل ترخيص ${p.n} هنا، لكنه لن يتوقف عنده حتى تنشر لائحة الإلغاءات. بقي في اللائحة بحالة «ملغى»، واحذفه بعد النشر.`);
+          localStorage.setItem(LOG, JSON.stringify(JSON.parse(localStorage.getItem(LOG) || '[]').filter((x) => !all.has(x.k))));
+          renderLog();
+        });
       };
       $('log').appendChild(el);
     }
