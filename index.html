@@ -35,7 +35,9 @@
   .ok { background: #e1f3e8; color: #1f7a4d; padding: 10px; border-radius: 10px; font-size: 14px; }
   .hidden { display: none; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .cust { border: 1px solid #e3d9c2; border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: #fff; }
+  .filters { display: flex; gap: 6px; margin: 8px 0; } .filters button { flex: 1; margin: 0; padding: 7px 4px; font-size: 13px; } .filters button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .cust .em { direction: ltr; text-align: right; font-size: 12px; color: #5b6b6c; }
+  .cust { 1px solid #e3d9c2; border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: #fff; }
   .cust .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
   .cust .nm { font-weight: 700; }
   .cust .meta { font-size: 12px; color: #5b6b6c; margin-top: 4px; line-height: 1.7; }
@@ -83,7 +85,18 @@
   <!-- 3) الإصدار -->
   <div id="app" class="hidden">
     <section>
-      <h2>ترخيص جديد</h2>
+      <h2>الحسابات المسجلة <span id="accCount" class="note"></span></h2>
+      <p class="note">كل من سجل في التطبيق بحساب Google يظهر هنا وحده. اضغط «منح» فيتفعّل تطبيقه وحده عند أول فتح مع الإنترنت: لا رمز ولا رابط.</p>
+      <div class="filters" id="accFilters">
+        <button class="sec on" data-f="all">الكل</button><button class="sec" data-f="trial">في التجربة</button><button class="sec" data-f="over">انتهت تجربتهم</button><button class="sec" data-f="lic">مرخصون</button>
+      </div>
+      <input id="accSearch" placeholder="بحث بالاسم أو البريد أو المؤسسة" />
+      <div id="accList"><p class="note">جارٍ التحميل…</p></div>
+      <button class="sec" id="accReload">تحديث اللائحة</button>
+    </section>
+
+    <section>
+      <h2>ترخيص جديد (يدويا، برابط)</h2>
       <label for="name">اسم الأستاذ(ة)</label>
       <input id="name" placeholder="مثال: فاطمة الزهراء العلوي" />
       <label for="code">بريده على Google (Gmail) أو رمز حسابه (يجده في التطبيق: الإعدادات ← الترخيص والتفعيل، ويصلك في رسالة الواتساب)</label>
@@ -177,7 +190,7 @@
   async function openApp(jwk) {
     priv = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     $('pub').textContent = pubText();
-    renderLog(); show('app'); void checkRevPending();
+    renderLog(); show('app'); void checkRevPending(); void loadAccounts();
   }
 
   $('gen').onclick = async () => {
@@ -265,6 +278,88 @@
     if (navigator.share) { try { await navigator.share({ text }); return; } catch { /* أُلغيت */ } }
     location.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
+  /* ---------- الحسابات المسجلة (سجل موقع التطبيق) ---------- */
+  const ACC_API = 'https://mutabaa-tarbawiya.com/api/accounts';
+  const TRIAL = 20;
+  let accounts = [], accFilter = 'all';
+  async function signed(o) {
+    const payload = JSON.stringify({ ...o, at: Date.now() });
+    return { payload, sig: b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, enc.encode(payload))) };
+  }
+  async function loadAccounts() {
+    if (!priv) return;
+    $('accList').innerHTML = '<p class="note">جارٍ التحميل…</p>';
+    try {
+      const s = await signed({ op: 'list' });
+      const r = await fetch(ACC_API + '?list&t=' + Date.now(), { headers: { 'x-payload': s.payload, 'x-sig': s.sig }, cache: 'no-store' });
+      if (r.status === 503) throw new Error('سجل الحسابات لم يُفعّل بعد في موقع التطبيق (خطوة Cloudflare).');
+      if (r.status === 403) throw new Error('المفتاح الذي في الأداة لا يطابق المفتاح الذي في التطبيق.');
+      if (!r.ok) throw new Error('تعذر التحميل (' + r.status + ').');
+      accounts = (await r.json()).accounts || [];
+      renderAccounts();
+    } catch (e) { $('accList').innerHTML = ''; const p = document.createElement('p'); p.className = 'warn'; p.textContent = e.message === 'Failed to fetch' ? 'تعذر الاتصال. تحقق من الإنترنت ثم اضغط «تحديث اللائحة».' : e.message; $('accList').appendChild(p); }
+  }
+  function accState(a) {
+    const today = iso(new Date());
+    if (a.lic) {
+      if (new Set(revoked()).has(a.lic.k)) return ['rev', 'ملغى', 'lic'];
+      if (a.lic.e && a.lic.e < today) return ['off', 'انتهى الترخيص', 'over'];
+      return ['on', a.lic.e ? `مرخص · حتى ${a.lic.e}` : 'مرخص · دائم', 'lic'];
+    }
+    if (!a.trial) return ['soon', 'تجربة', 'trial'];
+    const left = TRIAL - Math.round((Date.parse(today) - Date.parse(a.trial)) / 86400000);
+    return left > 0 ? ['soon', `تجربة: بقي ${left} يوما`, 'trial'] : ['off', 'انتهت التجربة', 'over'];
+  }
+  function renderAccounts() {
+    const q = $('accSearch').value.trim().toLowerCase();
+    const list = accounts.map((a) => ({ a, st: accState(a) }))
+      .filter(({ a, st }) => (accFilter === 'all' || st[2] === accFilter) && (!q || [a.name, a.email, a.school].some((x) => (x || '').toLowerCase().includes(q))))
+      .sort((x, y) => String(y.a.first || '').localeCompare(String(x.a.first || '')));
+    $('accCount').textContent = `(${accounts.length})`;
+    $('accList').innerHTML = '';
+    if (!list.length) { $('accList').innerHTML = `<p class="note">${accounts.length ? 'لا نتائج.' : 'لا حسابات بعد. يظهر كل أستاذ هنا عند أول فتح لتطبيقه مع الإنترنت بعد ربط حساب Google.'}</p>`; return; }
+    for (const { a, st } of list) {
+      const el = document.createElement('div'); el.className = 'cust';
+      const licensed = st[2] === 'lic';
+      el.innerHTML = `<div class="top"><span class="nm"></span><span class="st ${st[0]}"></span></div><div class="em"></div><div class="meta"></div>
+        <div class="acts">${licensed
+          ? `<button class="sec" data-a="renew">تجديد</button>${st[0] === 'rev' ? '<button class="sec" data-a="unrev">إلغاء التعطيل</button>' : '<button class="bad" data-a="rev">تعطيل</button>'}`
+          : '<button data-a="school">منح سنة دراسية</button><button class="sec" data-a="life">منح دائم</button>'}</div>`;
+      el.querySelector('.nm').textContent = a.name || 'دون اسم';
+      el.querySelector('.st').textContent = st[1];
+      el.querySelector('.em').textContent = a.email;
+      el.querySelector('.meta').textContent = [a.school, a.first ? 'سجل ' + a.first : '', a.code].filter(Boolean).join(' · ');
+      const on = (k, f) => { const b = el.querySelector(`[data-a="${k}"]`); if (b) b.onclick = f; };
+      on('school', () => void grant(a, 'school'));
+      on('life', () => void grant(a, 'life'));
+      on('renew', () => { const life = confirm(`تجديد ترخيص ${a.name || a.email}:\n«موافق» = دائم\n«إلغاء» = سنة دراسية (حتى 31 يوليوز)`); void grant(a, life ? 'life' : 'school'); });
+      on('rev', () => { if (!confirm(`تعطيل ترخيص ${a.name || a.email}؟ يُقفل تطبيقه عند أول فتح مع الإنترنت، وتبقى بياناته محفوظة.`)) return; const r = new Set(revoked()); r.add(a.lic.k); localStorage.setItem(REV, JSON.stringify([...r])); renderAccounts(); renderLog(); void publishRevoked(); });
+      on('unrev', () => { const r = new Set(revoked()); r.delete(a.lic.k); localStorage.setItem(REV, JSON.stringify([...r])); renderAccounts(); renderLog(); void publishRevoked(); });
+      $('accList').appendChild(el);
+    }
+  }
+  async function grant(a, plan) {
+    if (!priv) { alert('افتح المفتاح أولا'); return; }
+    const t = new Date();
+    const e = plan === 'life' ? null : `${t.getMonth() >= 7 ? t.getFullYear() + 1 : t.getFullYear()}-07-31`;
+    const who = a.name || a.email;
+    if (!confirm(`منح ${who} ترخيصا ${e ? 'حتى ' + e : 'دائما'}؟`)) return;
+    try {
+      const payload = { v: 1, k: crypto.randomUUID().slice(0, 8), n: who, d: a.code, i: iso(t), e };
+      const body = b64u(enc.encode(JSON.stringify(payload)));
+      const key = `${body}.${b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, enc.encode(body)))}`;
+      const r = await fetch(ACC_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(await signed({ op: 'grant', code: a.code, key, k: payload.k, e })) });
+      if (!r.ok) throw new Error(r.status === 403 ? 'المفتاح الذي في الأداة لا يطابق المفتاح الذي في التطبيق.' : 'تعذر المنح (' + r.status + ')، أعد المحاولة.');
+      const log = JSON.parse(localStorage.getItem(LOG) || '[]'); log.unshift({ ...payload, pk: vault.pub.x.slice(0, 8), em: a.email }); localStorage.setItem(LOG, JSON.stringify(log)); renderLog();
+      a.lic = { k: payload.k, e, at: iso(t) };
+      renderAccounts();
+      alert(`✓ مُنح ${who} ترخيصا ${e ? 'حتى ' + e : 'دائما'}. يتفعّل تطبيقه وحده عند أول فتح مع الإنترنت.`);
+    } catch (err) { alert(err.message === 'Failed to fetch' ? 'تعذر الاتصال بالإنترنت. أعد المحاولة.' : err.message); }
+  }
+  $('accSearch').oninput = renderAccounts;
+  $('accReload').onclick = () => void loadAccounts();
+  for (const b of document.querySelectorAll('#accFilters button')) b.onclick = () => { accFilter = b.dataset.f; for (const x of document.querySelectorAll('#accFilters button')) x.classList.toggle('on', x === b); renderAccounts(); };
+
   const REV = 'mutabaa.issuer.revoked';
   const revoked = () => JSON.parse(localStorage.getItem(REV) || '[]');
   /** التعطيل يصل إلى التطبيق مباشرة: لائحة موقّعة بمفتاحك تُرسل إلى موقع التطبيق (لا GitHub ولا نسخ) */
