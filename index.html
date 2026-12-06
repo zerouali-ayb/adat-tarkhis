@@ -35,6 +35,7 @@
   .ok { background: #e1f3e8; color: #1f7a4d; padding: 10px; border-radius: 10px; font-size: 14px; }
   .hidden { display: none; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .dur { display: flex; gap: 6px; margin-top: 8px; } .dur select, .dur input { flex: 1; margin: 0; }
   .filters { display: flex; gap: 6px; margin: 8px 0; } .filters button { flex: 1; margin: 0; padding: 7px 4px; font-size: 13px; } .filters button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
   .cust .em { direction: ltr; text-align: right; font-size: 12px; color: #5b6b6c; }
   .cust { 1px solid #e3d9c2; border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: #fff; }
@@ -90,60 +91,15 @@
       <div class="filters" id="accFilters">
         <button class="sec on" data-f="all">الكل</button><button class="sec" data-f="trial">في التجربة</button><button class="sec" data-f="over">انتهت تجربتهم</button><button class="sec" data-f="lic">مرخصون</button>
       </div>
-      <input id="accSearch" placeholder="بحث بالاسم أو البريد أو المؤسسة" />
-      <div id="accList"><p class="note">جارٍ التحميل…</p></div>
-      <button class="sec" id="accReload">تحديث اللائحة</button>
-    </section>
-
-    <section>
-      <h2>ترخيص جديد (يدويا، برابط)</h2>
-      <label for="name">اسم الأستاذ(ة)</label>
-      <input id="name" placeholder="مثال: فاطمة الزهراء العلوي" />
-      <label for="code">بريده على Google (Gmail) أو رمز حسابه (يجده في التطبيق: الإعدادات ← الترخيص والتفعيل، ويصلك في رسالة الواتساب)</label>
-      <input id="code" dir="ltr" placeholder="name@gmail.com أو ABCD-EFGH" autocapitalize="off" />
-      <p id="codeHint" class="hint"></p>
-      <label for="plan">المدة</label>
-      <select id="plan">
-        <option value="year">سنة واحدة</option>
-        <option value="d20">تجربة: 20 يومًا</option>
-        <option value="school">إلى نهاية السنة الدراسية (31 يوليوز)</option>
-        <option value="life">دائم</option>
-        <option value="custom">تاريخ آخر…</option>
-      </select>
-      <input id="until" type="date" class="hidden" />
-      <button id="issue">إصدار المفتاح</button>
-      <div id="out" class="hidden">
-        <p class="ok" id="outInfo"></p>
-        <label>رابط التفعيل (يكفي أن يضغطه الأستاذ)</label>
-        <code id="link"></code>
-        <div class="row">
-          <button id="share">مشاركة (واتساب…)</button>
-          <button class="sec" id="copyLink">نسخ الرابط</button>
-          <button class="sec" id="copyKey">نسخ المفتاح وحده</button>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>المرخَّص لهم <span id="custCount" class="note"></span></h2>
       <div id="revPending" class="warn hidden" style="margin-bottom:10px">
         <b id="revPendingT">⚠️ تعطيلات لم تصل إلى التطبيق بعد</b><br />
         <span id="revPendingD">اضغط الزر لإرسالها الآن.</span>
         <div class="row" style="margin-top:8px"><button id="revPublish">إرسال التعطيلات الآن</button></div>
       </div>
-      <input id="custSearch" placeholder="بحث بالاسم أو البريد أو الرمز" />
-      <div id="log"></div>
-      <button class="sec" id="exportCsv">تصدير اللائحة (CSV)</button>
-      <details style="margin-top:12px">
-        <summary><b>استرجاع زبائن حذفتهم</b></summary>
-        <p class="note">الصق هنا روابط التراخيص التي أرسلتها لهم (من محادثات واتساب)، رابطا أو أكثر، ثم اضغط «استرجاع». يعود كل زبون إلى اللائحة بحالته الحقيقية، ويُلغى تعطيله.</p>
-        <textarea id="recLinks" dir="ltr" rows="4" style="width:100%;box-sizing:border-box" placeholder="https://mutabaa-tarbawiya.com/#/license?key=..."></textarea>
-        <button id="recAdd">استرجاع من الروابط</button>
-        <p class="note">أو من ملف نسخة احتياطية قديمة (mutabaa-seller-key): تُؤخذ منه لائحة الزبائن فقط، ويبقى مفتاحك الحالي كما هو.</p>
-        <input id="recFile" type="file" accept=".json,application/json" />
-      </details>
+      <input id="accSearch" placeholder="بحث بالاسم أو البريد أو المؤسسة" />
+      <div id="accList"><p class="note">جارٍ التحميل…</p></div>
+      <div class="row"><button class="sec" id="accReload">تحديث اللائحة</button><button class="sec" id="accCsv">تصدير اللائحة (CSV)</button></div>
     </section>
-
 
     <section>
       <h2>المفتاح العام (للتطبيق)</h2>
@@ -224,60 +180,10 @@
     catch { $('unlockErr').textContent = 'عبارة المرور غير صحيحة'; $('unlockErr').classList.remove('hidden'); }
   };
   $('pw').onkeydown = (e) => { if (e.key === 'Enter') $('open').click(); };
-  $('plan').onchange = () => $('until').classList.toggle('hidden', $('plan').value !== 'custom');
-
   const iso = (d) => d.toISOString().slice(0, 10);
-  function untilDate() {
-    const t = new Date(), p = $('plan').value;
-    if (p === 'life') return null;
-    if (p === 'year') { const d = new Date(t); d.setFullYear(d.getFullYear() + 1); return iso(d); }
-    if (p === 'd20') { const d = new Date(t); d.setDate(d.getDate() + 20); return iso(d); }
-    if (p === 'school') return `${t.getMonth() >= 7 ? t.getFullYear() + 1 : t.getFullYear()}-07-31`;
-    return $('until').value || null;
-  }
-  const ALPHA = /^[2-9A-HJ-NP-Z]{8}$/;
-  /** رمز الحساب من البريد (نفس حساب التطبيق): الترخيص مرتبط بالبريد فقط */
-  const CODE_ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  async function accountCode(email) {
-    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('mutabaa-device:acct:' + email.trim().toLowerCase())));
-    let out = ''; for (let i = 0; i < 8; i++) out += CODE_ALPHA[h[i] % 32];
-    return out;
-  }
-  $('code').addEventListener('input', async () => {
-    const v = $('code').value.trim();
-    $('codeHint').textContent = v.includes('@') && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? `رمز حسابه: ${(await accountCode(v)).replace(/^(.{4})/, '$1-')}` : '';
-  });
   let last = null;
-  $('issue').onclick = async () => {
-    const name = $('name').value.trim();
-    const raw = $('code').value.trim();
-    const email = raw.includes('@') ? raw.toLowerCase() : '';
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return alert('البريد غير صحيح');
-    const code = email ? await accountCode(email) : raw.toUpperCase().replace(/[^0-9A-Z]/g, '');
-    if (!name) return alert('اكتب اسم الأستاذ');
-    if (!ALPHA.test(code)) return alert('اكتب بريده على Google، أو رمز حسابه 8 أحرف كما يظهر في التطبيق (مثل ABCD-EFGH)');
-    if ($('plan').value === 'custom' && !$('until').value) return alert('اختر التاريخ');
-    const payload = { v: 1, k: crypto.randomUUID().slice(0, 8), n: name, d: code === '*' ? '*' : `${code.slice(0, 4)}-${code.slice(4)}`, i: iso(new Date()), e: untilDate() };
-    const body = b64u(enc.encode(JSON.stringify(payload)));
-    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, enc.encode(body));
-    const key = `${body}.${b64u(sig)}`;
-    const link = `${APP}#/license?key=${key}`;
-    last = { key, link, payload };
-    $('link').textContent = link;
-    $('outInfo').textContent = `ترخيص ${name} · ${payload.d === '*' ? 'أي جهاز' : payload.d} · ${payload.e ? 'حتى ' + payload.e : 'دائم'}`;
-    $('out').classList.remove('hidden');
-    const log = JSON.parse(localStorage.getItem(LOG) || '[]'); log.unshift({ ...payload, pk: vault.pub.x.slice(0, 8), ...(email ? { em: email } : {}) }); localStorage.setItem(LOG, JSON.stringify(log)); renderLog();
-  };
   const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); alert(msg); } catch { prompt('انسخ:', t); } };
-  $('copyLink').onclick = () => last && copy(last.link, 'نُسخ الرابط');
-  $('copyKey').onclick = () => last && copy(last.key, 'نُسخ المفتاح');
   $('copyPub').onclick = () => copy(pubText(), 'نُسخ المفتاح العام');
-  $('share').onclick = async () => {
-    if (!last) return;
-    const text = `السلام عليكم ${last.payload.n}،\nهذا رابط تفعيل تطبيق «المتابعة التربوية». الترخيص مرتبط بحسابك على Google: افتح الرابط من أي جهاز سجلت فيه بحسابك، وينتقل وحده إلى أجهزتك الأخرى مع المزامنة:\n${last.link}`;
-    if (navigator.share) { try { await navigator.share({ text }); return; } catch { /* أُلغيت */ } }
-    location.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
-  };
   /* ---------- الحسابات المسجلة (سجل موقع التطبيق) ---------- */
   const ACC_API = 'https://mutabaa-tarbawiya.com/api/accounts';
   const TRIAL = 20;
@@ -322,26 +228,41 @@
       const el = document.createElement('div'); el.className = 'cust';
       const licensed = st[2] === 'lic';
       el.innerHTML = `<div class="top"><span class="nm"></span><span class="st ${st[0]}"></span></div><div class="em"></div><div class="meta"></div>
-        <div class="acts">${licensed
-          ? `<button class="sec" data-a="renew">تجديد</button>${st[0] === 'rev' ? '<button class="sec" data-a="unrev">إلغاء التعطيل</button>' : '<button class="bad" data-a="rev">تعطيل</button>'}`
-          : '<button data-a="school">منح سنة دراسية</button><button class="sec" data-a="life">منح دائم</button>'}</div>`;
+        <div class="dur"><select aria-label="مدة الترخيص">${DURS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><input type="date" class="hidden" aria-label="تاريخ الانتهاء" /></div>
+        <div class="acts"><button data-a="grant">${licensed ? 'تغيير المدة' : 'منح الترخيص'}</button>${licensed ? (st[0] === 'rev' ? '<button class="sec" data-a="unrev">إلغاء التعطيل</button>' : '<button class="bad" data-a="rev">تعطيل</button>') : ''}</div>`;
       el.querySelector('.nm').textContent = a.name || 'دون اسم';
       el.querySelector('.st').textContent = st[1];
       el.querySelector('.em').textContent = a.email;
       el.querySelector('.meta').textContent = [a.school, a.first ? 'سجل ' + a.first : '', a.code].filter(Boolean).join(' · ');
       const on = (k, f) => { const b = el.querySelector(`[data-a="${k}"]`); if (b) b.onclick = f; };
-      on('school', () => void grant(a, 'school'));
-      on('life', () => void grant(a, 'life'));
-      on('renew', () => { const life = confirm(`تجديد ترخيص ${a.name || a.email}:\n«موافق» = دائم\n«إلغاء» = سنة دراسية (حتى 31 يوليوز)`); void grant(a, life ? 'life' : 'school'); });
+      const sel = el.querySelector('.dur select'), dt = el.querySelector('.dur input');
+      sel.value = licensed ? (a.lic.e ? 'custom' : 'life') : 'school';
+      if (licensed && a.lic.e) dt.value = a.lic.e;
+      const syncDt = () => dt.classList.toggle('hidden', sel.value !== 'custom');
+      sel.onchange = syncDt; syncDt();
+      on('grant', () => { const e = untilOf(sel.value, dt.value); if (e === undefined) { alert('اختر تاريخ الانتهاء'); return; } void grant(a, e); });
       on('rev', () => { if (!confirm(`تعطيل ترخيص ${a.name || a.email}؟ يُقفل تطبيقه عند أول فتح مع الإنترنت، وتبقى بياناته محفوظة.`)) return; const r = new Set(revoked()); r.add(a.lic.k); localStorage.setItem(REV, JSON.stringify([...r])); renderAccounts(); renderLog(); void publishRevoked(); });
       on('unrev', () => { const r = new Set(revoked()); r.delete(a.lic.k); localStorage.setItem(REV, JSON.stringify([...r])); renderAccounts(); renderLog(); void publishRevoked(); });
       $('accList').appendChild(el);
     }
   }
-  async function grant(a, plan) {
+  /** مدد الترخيص */
+  const DURS = [['school', 'إلى نهاية السنة الدراسية (31 يوليوز)'], ['y1', 'سنة كاملة من اليوم'], ['m6', '6 أشهر'], ['m3', '3 أشهر'], ['m1', 'شهر واحد'], ['d20', '20 يوما'], ['life', 'دائم'], ['custom', 'تاريخ آخر…']];
+  /** تاريخ الانتهاء حسب المدة (null = دائم، undefined = تاريخ ناقص) */
+  function untilOf(v, custom) {
+    const t = new Date(), add = (f) => { const d = new Date(t); f(d); return iso(d); };
+    if (v === 'life') return null;
+    if (v === 'school') return `${t.getMonth() >= 7 ? t.getFullYear() + 1 : t.getFullYear()}-07-31`;
+    if (v === 'y1') return add((d) => d.setFullYear(d.getFullYear() + 1));
+    if (v === 'm6') return add((d) => d.setMonth(d.getMonth() + 6));
+    if (v === 'm3') return add((d) => d.setMonth(d.getMonth() + 3));
+    if (v === 'm1') return add((d) => d.setMonth(d.getMonth() + 1));
+    if (v === 'd20') return add((d) => d.setDate(d.getDate() + 20));
+    return /^\d{4}-\d{2}-\d{2}$/.test(custom || '') && custom > iso(t) ? custom : undefined;
+  }
+  async function grant(a, e) {
     if (!priv) { alert('افتح المفتاح أولا'); return; }
     const t = new Date();
-    const e = plan === 'life' ? null : `${t.getMonth() >= 7 ? t.getFullYear() + 1 : t.getFullYear()}-07-31`;
     const who = a.name || a.email;
     if (!confirm(`منح ${who} ترخيصا ${e ? 'حتى ' + e : 'دائما'}؟`)) return;
     try {
@@ -358,6 +279,12 @@
   }
   $('accSearch').oninput = renderAccounts;
   $('accReload').onclick = () => void loadAccounts();
+  $('accCsv').onclick = () => {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = accounts.map((a) => [a.name, a.email, a.school, a.first, accState(a)[1], a.code].map(q).join(','));
+    const csv = '\ufeff' + ['الاسم,البريد,المؤسسة,تاريخ التسجيل,الحالة,رمز الحساب', ...rows].join('\n');
+    const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); el.download = `الحسابات-${iso(new Date())}.csv`; el.click();
+  };
   for (const b of document.querySelectorAll('#accFilters button')) b.onclick = () => { accFilter = b.dataset.f; for (const x of document.querySelectorAll('#accFilters button')) x.classList.toggle('on', x === b); renderAccounts(); };
 
   const REV = 'mutabaa.issuer.revoked';
@@ -398,100 +325,7 @@
     }
   }
   $('revPublish').onclick = () => void publishRevoked();
-  $('custSearch').oninput = () => renderLog();
-  function renderLog() {
-    const log = JSON.parse(localStorage.getItem(LOG) || '[]');
-    const rev = new Set(revoked());
-    const today = iso(new Date());
-    // زبون واحد لكل رمز: آخر ترخيص صدر له، مع عدد التراخيص السابقة
-    const by = new Map();
-    for (const p of [...log].sort((a, b) => String(b.i).localeCompare(String(a.i)) || 0)) {
-      const id = p.d === '*' ? '*' + p.k : p.d;
-      if (!by.has(id)) by.set(id, { last: p, all: [] });
-      by.get(id).all.push(p);
-    }
-    const q = $('custSearch').value.trim().toUpperCase();
-    const emOf = (c) => (c.all.find((x) => x.em) || {}).em || '';
-    const list = [...by.values()].filter((c) => !q || c.last.n.toUpperCase().includes(q) || c.last.d.includes(q) || emOf(c).toUpperCase().includes(q));
-    $('custCount').textContent = `(${by.size})`;
-    $('log').innerHTML = '';
-    if (!list.length) { $('log').innerHTML = '<p class="note">لا تراخيص بعد.</p>'; return; }
-    for (const c of list) {
-      const p = c.last;
-      const days = p.e ? Math.round((Date.parse(p.e) - Date.parse(today)) / 86400000) : null;
-      // صدر بمفتاح سابق (قبل إنشاء المفتاح الحالي): لا يقبله التطبيق، ويلزم إعادة إصداره
-      const oldKey = p.pk ? p.pk !== vault.pub.x.slice(0, 8) : (vault.created && p.i < String(vault.created).slice(0, 10));
-      const st = oldKey ? ['off', 'مفتاح قديم: أعد إصداره'] : rev.has(p.k) ? ['rev', 'ملغى'] : days === null ? ['on', 'دائم'] : days < 0 ? ['off', 'منتهٍ'] : days <= 30 ? ['soon', `ينتهي بعد ${days} يومًا`] : ['on', 'ساري'];
-      const el = document.createElement('div'); el.className = 'cust';
-      el.innerHTML = `<div class="top"><span class="nm"></span><span class="st ${st[0]}">${st[1]}</span></div>
-        <div class="meta"><span dir="ltr"></span> · ${p.e ? 'حتى ' + p.e : 'دائم'} · صدر ${p.i}${c.all.length > 1 ? ` · ${c.all.length} تراخيص` : ''}</div>
-        <div class="acts"><button class="sec" data-a="renew">تجديد</button>${rev.has(p.k) ? '<button class="sec" data-a="unrev">إلغاء التعطيل</button>' : '<button class="bad" data-a="rev">تعطيل</button>'}</div>`;
-      el.querySelector('.nm').textContent = p.n;
-      el.querySelector('.meta span').textContent = p.d === '*' ? 'أي جهاز' : (emOf(c) ? `${emOf(c)} · ${p.d}` : p.d);
-      el.querySelector('[data-a="renew"]').onclick = () => {
-        $('name').value = p.n;
-        $('code').value = p.d === '*' ? '' : (emOf(c) || p.d); $('code').dispatchEvent(new Event('input'));
-        $('plan').value = 'year'; $('plan').onchange();
-        $('out').classList.add('hidden');
-        $('name').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        alert(`اختر المدة الجديدة لـ ${p.n} ثم اضغط «إصدار المفتاح»، وأرسل له الرابط.`);
-      };
-      const rb = el.querySelector('[data-a="rev"]');
-      if (rb) rb.onclick = () => {
-        if (!confirm(`تعطيل ترخيص ${p.n}؟ يُقفل تطبيقه عند أول فتح مع الإنترنت، وتبقى بياناته محفوظة.`)) return;
-        const r = new Set(revoked()); for (const x of c.all) r.add(x.k); localStorage.setItem(REV, JSON.stringify([...r]));
-        renderLog(); void publishRevoked();
-      };
-      const ub = el.querySelector('[data-a="unrev"]');
-      if (ub) ub.onclick = () => {
-        const all = new Set(c.all.map((x) => x.k)); localStorage.setItem(REV, JSON.stringify(revoked().filter((k) => !all.has(k))));
-        renderLog(); void publishRevoked();
-      };
-      $('log').appendChild(el);
-    }
-  }
-  /** استرجاع زبائن: من روابط التراخيص أو من نسخة احتياطية قديمة (اللائحة فقط) */
-  function mergeLog(items) {
-    const cur = JSON.parse(localStorage.getItem(LOG) || '[]'), have = new Set(cur.map((x) => x.k));
-    const add = items.filter((x) => x && x.k && !have.has(x.k) && have.add(x.k));
-    localStorage.setItem(LOG, JSON.stringify([...cur, ...add].sort((a, b) => String(b.i).localeCompare(String(a.i)))));
-    return add;
-  }
-  $('recAdd').onclick = async () => {
-    const keys = [...$('recLinks').value.matchAll(/key=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)/g)];
-    if (!keys.length) return alert('لم أجد أي رابط ترخيص في النص الملصق');
-    const pubKey = await crypto.subtle.importKey('jwk', { ...vault.pub, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-    const items = [];
-    for (const [, body, sig] of keys) {
-      try {
-        const payload = JSON.parse(dec.decode(unb64u(body)));
-        const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pubKey, unb64u(sig), enc.encode(body));
-        items.push({ ...payload, pk: ok ? vault.pub.x.slice(0, 8) : 'old' });
-      } catch { /* رابط تالف */ }
-    }
-    const add = mergeLog(items);
-    const ks = new Set(items.map((x) => x.k));
-    const wasRev = revoked().some((k) => ks.has(k));
-    if (wasRev) localStorage.setItem(REV, JSON.stringify(revoked().filter((k) => !ks.has(k))));
-    $('recLinks').value = ''; renderLog(); void checkRevPending();
-    const oldN = items.filter((x) => x.pk === 'old').length;
-    alert(`استُرجع ${add.length} من ${items.length}.` + (oldN ? `\n${oldN} منها صدر بالمفتاح القديم: اضغط «تجديد» لتصدر لهم تراخيص جديدة.` : '') + (wasRev ? '\nأُلغي تعطيل المسترجَعين، فاضغط «إرسال التعطيلات الآن» ليصل ذلك إلى التطبيق.' : ''));
-  };
-  $('recFile').onchange = async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try {
-      const v = JSON.parse(await f.text()); if (!Array.isArray(v.log)) throw 0;
-      const fp = v.pub?.x ? v.pub.x.slice(0, 8) : 'old';
-      const add = mergeLog(v.log.map((x) => ({ ...x, pk: x.pk || fp })));
-      renderLog(); alert(`أُضيف ${add.length} زبونا من النسخة. مفتاحك الحالي لم يتغير.`);
-    } catch { alert('ملف غير صالح'); }
-    e.target.value = '';
-  };
-  $('exportCsv').onclick = () => {
-    const log = JSON.parse(localStorage.getItem(LOG) || '[]');
-    const csv = '﻿' + ['الاسم,الجهاز,حتى,تاريخ الإصدار,المعرف', ...log.map((p) => [p.n, p.d, p.e || 'دائم', p.i, p.k].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(','))].join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'tarakhis.csv'; a.click();
-  };
+  function renderLog() { /* لائحة التراخيص محفوظة في الأداة (للنسخة الاحتياطية)؛ تُعرض في «الحسابات المسجلة» */ }
   $('backup').onclick = () => {
     const a = document.createElement('a');
     const log = JSON.parse(localStorage.getItem(LOG) || '[]');
@@ -502,7 +336,7 @@
     if (!confirm('ستُمحى المفاتيح الحالية من هذا الهاتف وتُنشأ أخرى جديدة. التراخيص الصادرة بالمفتاح القديم لن تُقبل بعد تحديث التطبيق. متابعة؟')) return;
     localStorage.removeItem(STORE); vault = null; priv = null; show('setup');
   };
-  $('lock').onclick = () => { priv = null; last = null; pass = null; $('out').classList.add('hidden'); show('unlock'); };
+  $('lock').onclick = () => { priv = null; last = null; pass = null; show('unlock'); };
   show(vault ? 'unlock' : 'setup');
 })();
 </script>
