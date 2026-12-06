@@ -11,6 +11,7 @@
 <link rel="icon" href="issuer-192.png" />
 <link rel="apple-touch-icon" href="issuer-192.png" />
 <style>
+  .hint { margin: 4px 0 0; font-size: 13px; color: var(--brand); font-weight: 700; direction: rtl; }
   :root { --brand: #1d5c60; --dark: #174c4f; --gold: #c9a24a; --cream: #fbf5e4; --line: #e5dcc5; --bad: #b42318; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #fbf8f0; color: #1b2e2f; font-family: "Noto Naskh Arabic", system-ui, sans-serif; font-size: 16px; }
@@ -85,8 +86,9 @@
       <h2>ترخيص جديد</h2>
       <label for="name">اسم الأستاذ(ة)</label>
       <input id="name" placeholder="مثال: فاطمة الزهراء العلوي" />
-      <label for="code">رمز حسابه أو جهازه (يجده في التطبيق: الإعدادات ← الترخيص والتفعيل، ويصلك في رسالة الواتساب)</label>
-      <input id="code" dir="ltr" placeholder="ABCD-EFGH" />
+      <label for="code">بريده على Google (Gmail) أو رمز حسابه (يجده في التطبيق: الإعدادات ← الترخيص والتفعيل، ويصلك في رسالة الواتساب)</label>
+      <input id="code" dir="ltr" placeholder="name@gmail.com أو ABCD-EFGH" autocapitalize="off" />
+      <p id="codeHint" class="hint"></p>
       <label for="plan">المدة</label>
       <select id="plan">
         <option value="year">سنة واحدة</option>
@@ -116,7 +118,7 @@
         <span id="revPendingD">اضغط الزر لإرسالها الآن.</span>
         <div class="row" style="margin-top:8px"><button id="revPublish">إرسال التعطيلات الآن</button></div>
       </div>
-      <input id="custSearch" placeholder="بحث بالاسم أو الرمز" />
+      <input id="custSearch" placeholder="بحث بالاسم أو البريد أو الرمز" />
       <div id="log"></div>
       <button class="sec" id="exportCsv">تصدير اللائحة (CSV)</button>
       <details style="margin-top:12px">
@@ -221,12 +223,26 @@
     return $('until').value || null;
   }
   const ALPHA = /^[2-9A-HJ-NP-Z]{8}$/;
+  /** رمز الحساب من البريد (نفس حساب التطبيق): الترخيص مرتبط بالبريد فقط */
+  const CODE_ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  async function accountCode(email) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('mutabaa-device:acct:' + email.trim().toLowerCase())));
+    let out = ''; for (let i = 0; i < 8; i++) out += CODE_ALPHA[h[i] % 32];
+    return out;
+  }
+  $('code').addEventListener('input', async () => {
+    const v = $('code').value.trim();
+    $('codeHint').textContent = v.includes('@') && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? `رمز حسابه: ${(await accountCode(v)).replace(/^(.{4})/, '$1-')}` : '';
+  });
   let last = null;
   $('issue').onclick = async () => {
     const name = $('name').value.trim();
-    const code = $('code').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const raw = $('code').value.trim();
+    const email = raw.includes('@') ? raw.toLowerCase() : '';
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return alert('البريد غير صحيح');
+    const code = email ? await accountCode(email) : raw.toUpperCase().replace(/[^0-9A-Z]/g, '');
     if (!name) return alert('اكتب اسم الأستاذ');
-    if (!ALPHA.test(code)) return alert('الرمز 8 أحرف كما يظهر في التطبيق (مثل ABCD-EFGH)');
+    if (!ALPHA.test(code)) return alert('اكتب بريده على Google، أو رمز حسابه 8 أحرف كما يظهر في التطبيق (مثل ABCD-EFGH)');
     if ($('plan').value === 'custom' && !$('until').value) return alert('اختر التاريخ');
     const payload = { v: 1, k: crypto.randomUUID().slice(0, 8), n: name, d: code === '*' ? '*' : `${code.slice(0, 4)}-${code.slice(4)}`, i: iso(new Date()), e: untilDate() };
     const body = b64u(enc.encode(JSON.stringify(payload)));
@@ -237,7 +253,7 @@
     $('link').textContent = link;
     $('outInfo').textContent = `ترخيص ${name} · ${payload.d === '*' ? 'أي جهاز' : payload.d} · ${payload.e ? 'حتى ' + payload.e : 'دائم'}`;
     $('out').classList.remove('hidden');
-    const log = JSON.parse(localStorage.getItem(LOG) || '[]'); log.unshift({ ...payload, pk: vault.pub.x.slice(0, 8) }); localStorage.setItem(LOG, JSON.stringify(log)); renderLog();
+    const log = JSON.parse(localStorage.getItem(LOG) || '[]'); log.unshift({ ...payload, pk: vault.pub.x.slice(0, 8), ...(email ? { em: email } : {}) }); localStorage.setItem(LOG, JSON.stringify(log)); renderLog();
   };
   const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); alert(msg); } catch { prompt('انسخ:', t); } };
   $('copyLink').onclick = () => last && copy(last.link, 'نُسخ الرابط');
@@ -245,7 +261,7 @@
   $('copyPub').onclick = () => copy(pubText(), 'نُسخ المفتاح العام');
   $('share').onclick = async () => {
     if (!last) return;
-    const text = `السلام عليكم ${last.payload.n}،\nهذا رابط تفعيل تطبيق «المتابعة التربوية» على هاتفك. افتحه من الهاتف نفسه:\n${last.link}`;
+    const text = `السلام عليكم ${last.payload.n}،\nهذا رابط تفعيل تطبيق «المتابعة التربوية». الترخيص مرتبط بحسابك على Google: افتح الرابط من أي جهاز سجلت فيه بحسابك، وينتقل وحده إلى أجهزتك الأخرى مع المزامنة:\n${last.link}`;
     if (navigator.share) { try { await navigator.share({ text }); return; } catch { /* أُلغيت */ } }
     location.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
@@ -300,7 +316,8 @@
       by.get(id).all.push(p);
     }
     const q = $('custSearch').value.trim().toUpperCase();
-    const list = [...by.values()].filter((c) => !q || c.last.n.toUpperCase().includes(q) || c.last.d.includes(q));
+    const emOf = (c) => (c.all.find((x) => x.em) || {}).em || '';
+    const list = [...by.values()].filter((c) => !q || c.last.n.toUpperCase().includes(q) || c.last.d.includes(q) || emOf(c).toUpperCase().includes(q));
     $('custCount').textContent = `(${by.size})`;
     $('log').innerHTML = '';
     if (!list.length) { $('log').innerHTML = '<p class="note">لا تراخيص بعد.</p>'; return; }
@@ -315,10 +332,10 @@
         <div class="meta"><span dir="ltr"></span> · ${p.e ? 'حتى ' + p.e : 'دائم'} · صدر ${p.i}${c.all.length > 1 ? ` · ${c.all.length} تراخيص` : ''}</div>
         <div class="acts"><button class="sec" data-a="renew">تجديد</button>${rev.has(p.k) ? '<button class="sec" data-a="unrev">إلغاء التعطيل</button>' : '<button class="bad" data-a="rev">تعطيل</button>'}</div>`;
       el.querySelector('.nm').textContent = p.n;
-      el.querySelector('.meta span').textContent = p.d === '*' ? 'أي جهاز' : p.d;
+      el.querySelector('.meta span').textContent = p.d === '*' ? 'أي جهاز' : (emOf(c) ? `${emOf(c)} · ${p.d}` : p.d);
       el.querySelector('[data-a="renew"]').onclick = () => {
         $('name').value = p.n;
-        $('code').value = p.d === '*' ? '' : p.d;
+        $('code').value = p.d === '*' ? '' : (emOf(c) || p.d); $('code').dispatchEvent(new Event('input'));
         $('plan').value = 'year'; $('plan').onchange();
         $('out').classList.add('hidden');
         $('name').scrollIntoView({ behavior: 'smooth', block: 'center' });
